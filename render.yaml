@@ -1,0 +1,9 @@
+# Render 블루프린트: 저장소를 연결하면 이 설정으로 무료 웹 서비스가 만들어집니다
+services:
+  - type: web
+    name: scorched-earth-8
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz

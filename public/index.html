@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scorched Earth 8 - 8인 포격 탱크</title>
+<style>
+  :root { --green: #3ddc5c; --bg: #070d24; --panel: #111a3a; --line: #2a3a74; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: #e6ecff; font-family: system-ui, "Malgun Gothic", sans-serif; }
+  [hidden] { display: none !important; }
+  h1 { font-family: "Courier New", monospace; color: var(--green); letter-spacing: 3px; text-shadow: 2px 2px #0b3d17; }
+  button { font: inherit; padding: 8px 14px; margin: 3px; cursor: pointer; background: #1f2d63; color: #fff; border: 2px solid #4a63c4; border-radius: 4px; }
+  button:hover:not(:disabled) { background: #2b3f86; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: #1f7a35; border-color: var(--green); }
+  input, select { font: inherit; padding: 8px; background: #0b1230; color: #fff; border: 2px solid var(--line); border-radius: 4px; }
+  .panel { max-width: 720px; margin: 4vh auto; padding: 20px 24px; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+  table { border-collapse: collapse; width: 100%; } td, th { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+  .swatch { display: inline-block; width: 14px; height: 14px; border: 1px solid #000; vertical-align: middle; }
+  .code { font: bold 40px "Courier New", monospace; letter-spacing: 10px; color: var(--green); }
+  .muted { color: #9aa6d6; font-size: 14px; }
+  #msg { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 9; background: #7a1d1d; padding: 8px 16px; border-radius: 4px; }
+  #msg:empty { display: none; }
+  #invite { width: 100%; font-family: monospace; }
+  #game { display: flex; flex-direction: column; align-items: center; padding: 6px; }
+  #stage { position: relative; width: min(100%, calc((100vh - 190px) * 16 / 9)); }
+  #cv { display: block; width: 100%; image-rendering: pixelated; image-rendering: crisp-edges; border: 2px solid var(--line); background: #0a1236; }
+  .overlay { position: absolute; inset: 6% 8%; overflow: auto; background: rgba(9, 15, 40, .94); border: 2px solid var(--green); border-radius: 6px; padding: 14px 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .item { border: 1px solid var(--line); border-radius: 4px; padding: 8px; font-size: 13px; }
+  .item b { color: var(--green); }
+  #console { width: min(100%, calc((100vh - 190px) * 16 / 9)); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px; background: var(--panel); border: 2px solid var(--line); border-top: 0; font-family: "Courier New", monospace; }
+  #console .val { min-width: 96px; text-align: center; color: var(--green); font-weight: bold; }
+  #turnInfo { flex-basis: 100%; font-family: system-ui, "Malgun Gothic", sans-serif; }
+  #fireBtn { background: #8a1c1c; border-color: #ff5a3c; font-weight: bold; }
+  #weaponList button { font-size: 12px; }
+  #roster { width: min(100%, calc((100vh - 190px) * 16 / 9)); display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; font-size: 12px; }
+  #roster div { background: var(--panel); border: 1px solid var(--line); padding: 4px 6px; border-radius: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #roster .dead { opacity: .45; } #roster .act { border-color: #ffe14d; }
+  kbd { background: #222b4f; border: 1px solid #556; border-radius: 3px; padding: 0 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="msg" role="status"></div>
+
+<section id="home" class="panel">
+  <h1>SCORCHED EARTH 8</h1>
+  <p class="muted">8인 턴제 포격 탱크. 링크를 공유하면 최대 8명이 함께 플레이하고, 빈자리는 AI가 채웁니다.</p>
+  <div class="row"><input id="name" maxlength="10" placeholder="닉네임 (2~10자)" autocomplete="off"></div>
+  <div class="row" id="inviteBox" hidden><b>초대받은 방 <span id="inviteCode"></span></b><button id="joinInvite" class="primary">이 방에 입장</button></div>
+  <div class="row">
+    <button id="quick" class="primary">빠른 참가</button>
+    <button id="create">방 만들기</button>
+    <label class="muted"><input id="priv" type="checkbox"> 비공개 방</label>
+  </div>
+  <div class="row"><input id="code" maxlength="4" placeholder="방 코드" size="8"><button id="join">코드로 입장</button></div>
+  <h3>공개 방 목록</h3>
+  <table id="roomList"></table>
+</section>
+
+<section id="lobby" class="panel" hidden>
+  <div class="row"><span class="muted">방 코드</span> <span class="code" id="roomCode"></span></div>
+  <p class="muted">아래 링크를 보내면 친구가 바로 이 방으로 들어옵니다.</p>
+  <div class="row"><input id="invite" readonly><button id="copy">링크 복사</button></div>
+  <p id="inviteNote" class="muted"></p>
+  <table id="slots"></table>
+  <h3>방 설정 <span class="muted">(방장만 변경)</span></h3>
+  <div class="row">
+    <label>라운드 <select id="optRounds"><option value="3">3</option><option value="5">5</option><option value="10">10</option></select></label>
+    <label>지형 <select id="optMap"><option value="ice">설원</option><option value="mountain">산악</option><option value="random">무작위</option></select></label>
+    <label>시작 자금 <select id="optMoney"><option value="10000">$10,000</option><option value="100000">$100,000</option><option value="1000000">$1,000,000</option></select></label>
+    <label>좌우 경계 <select id="optBoundary"><option value="wall">벽(소멸)</option><option value="wrap">화면 연결</option><option value="bounce">반사</option></select></label>
+  </div>
+  <div class="row"><button id="start" class="primary">게임 시작</button><span id="waitHost" class="muted">방장이 시작하기를 기다리는 중</span><button id="leave">나가기</button></div>
+</section>
+
+<div id="game" hidden>
+  <div id="stage">
+    <canvas id="cv" width="640" height="360"></canvas>
+    <div id="shop" class="overlay" hidden>
+      <div class="row"><h2 style="margin:0">상점</h2><span id="shopInfo"></span></div>
+      <p class="muted">상점이 닫힐 때 남은 돈의 15%가 이자로 붙습니다. 방어막은 라운드 시작 시 자동으로 켜집니다.</p>
+      <div class="grid" id="shopItems"></div>
+      <div class="row"><button id="ready" class="primary">준비 완료</button><span id="readyList" class="muted"></span></div>
+    </div>
+    <div id="summary" class="overlay" hidden>
+      <h2 id="sumTitle" style="margin-top:0"></h2>
+      <table id="sumTable"></table>
+      <p id="sumNext" class="muted"></p>
+    </div>
+  </div>
+  <div id="console">
+    <div id="turnInfo"></div>
+    <button data-key="ArrowLeft" title="← 각도">◀</button><span class="val" id="angleVal"></span><button data-key="ArrowRight" title="→ 각도">▶</button>
+    <button data-key="ArrowDown" title="↓ 파워">▼</button><span class="val" id="powerVal"></span><button data-key="ArrowUp" title="↑ 파워">▲</button>
+    <button id="wPrev" title="Q">Q◀</button><span class="val" id="weaponVal"></span><button id="wNext" title="E">▶E</button>
+    <button id="fireBtn" title="Space">FIRE</button>
+    <button id="batteryBtn" title="B">배터리</button>
+    <button data-key="KeyA" title="A">◀이동</button><button data-key="KeyD" title="D">이동▶</button>
+    <span id="chips" class="muted"></span>
+    <button id="muteBtn" title="M">소리 끄기</button>
+    <div id="weaponList" hidden></div>
+    <div class="muted" style="flex-basis:100%;font-family:system-ui">
+      <kbd>←</kbd><kbd>→</kbd> 각도 · <kbd>↑</kbd><kbd>↓</kbd> 파워 · <kbd>Shift</kbd> 미세 조절 · <kbd>Space</kbd> 발사 · <kbd>Q</kbd><kbd>E</kbd> 무기 · <kbd>Tab</kbd> 무기 목록 · <kbd>A</kbd><kbd>D</kbd> 이동 · <kbd>B</kbd> 배터리 · <kbd>M</kbd> 음소거
+    </div>
+  </div>
+  <div id="roster"></div>
+</div>
+
+<section id="final" class="panel" hidden>
+  <h1>최종 결과</h1>
+  <p class="muted">점수 = 보유 자산 + 처치 수 × $10,000</p>
+  <table id="finalTable"></table>
+  <div class="row"><button id="again" class="primary">대기실로 (다시 하기)</button><span id="waitAgain" class="muted">방장이 다음 경기를 준비하기를 기다리는 중</span></div>
+</section>
+
+<script src="/shared.js"></script>
+<script src="/client.js"></script>
+</body>
+</html>
